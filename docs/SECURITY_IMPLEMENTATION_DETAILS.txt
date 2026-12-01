@@ -1,0 +1,125 @@
+SECURITY IMPLEMENTATION DETAILS
+SecureAccess Pro - Zero Trust Network Access Control
+
+
+1. JWT Storage
+
+The JWT issued after a successful login is stored client-side in an HttpOnly,
+Secure, SameSite=Strict cookie. Because the cookie is HttpOnly, page JavaScript
+cannot read the token, which mitigates XSS-based token theft. Since the cookie
+is sent automatically by the browser, a CSRF double-submit token is also used:
+the server sets a readable csrf_access_token cookie and the app sends it back in
+an X-CSRF-TOKEN header on every state-changing request (POST/PUT/DELETE).
+Desktop/API clients still use an Authorization: Bearer header, so both client
+types are supported.
+
+
+2. JWT Revocation
+
+Tokens expire after 15 minutes, and they are now revocable before expiry. Each
+issued token is recorded server-side, and a blocklist is checked on every
+request. An administrator can force-logout a user immediately, and the
+continuous-verification engine can revoke a session on its own when the risk of
+an ongoing session rises. A password reset also revokes all of that user's
+active sessions. So the earlier limitation (waiting for natural expiry) no
+longer applies.
+
+
+3. Rate Limiting Policy
+
+Requests are rate-limited to 30 requests per 60 seconds, counted per endpoint
+per IP address. Exceeding this returns an HTTP 429 (Too Many Requests)
+response. This protects the login and other API endpoints from flooding and
+brute-force automation.
+
+
+4. Account Lockout Policy
+
+An account is locked after 3 consecutive failed login attempts. The lockout is
+time-based and auto-releases after 15 minutes, and an administrator can also
+unlock the account manually from the Manage Users screen. Both the automatic
+expiry and the manual admin override are supported, to balance security with
+usability.
+
+
+5. TOTP Implementation
+
+Time-based One-Time Passwords are generated and verified using the pyotp
+library, following the RFC 6238 standard with a 30-second validity window.
+Single-use backup/recovery codes are now implemented for lost-device
+situations: ten codes are issued at enrollment, each usable only once, and the
+user can regenerate a fresh set at any time. So the earlier "no backup codes"
+limitation is covered.
+
+
+6. Hash-Chained Log Integrity
+
+Each log entry stores a SHA-256 hash of the previous entry, forming a
+tamper-evident chain rooted at a genesis hash. To close the "same database"
+weakness noted earlier, the latest chain hashes are also anchored to a separate
+append-only file outside the database. If an attacker with database write
+access tries to rewrite the whole chain, the external anchor no longer matches
+and the tampering is detected. The admin can run this verification from the
+dashboard.
+
+
+7. Password Reset Flow
+
+Password reset codes are emailed and are valid for 15 minutes, and they are
+single-use: once a code resets a password it is invalidated and cannot be
+replayed. As an extra safeguard, resetting the password also revokes every
+active session for that account, so an attacker holding an older token is
+logged out immediately.
+
+
+8. Transport Security
+
+All communication between the client (web dashboard or desktop app) and the
+Flask backend is intended to run over HTTPS/TLS, terminated at the deployment
+layer. This keeps credentials, OTPs, and tokens off the wire in plaintext. The
+backend also sends security headers (Content-Security-Policy, X-Frame-Options,
+X-Content-Type-Options, Referrer-Policy) and enables HSTS when the request is
+served over TLS.
+
+
+9. Database Choice (SQLite)
+
+SQLite was chosen for its simplicity and zero-configuration setup, which suits a
+demo-scale, single-node deployment. Its known limitation with concurrent writes
+is handled by enabling WAL journaling, a busy timeout, and foreign-key
+enforcement per connection. For a production deployment the code already
+supports a client-server database: setting DATABASE_URL switches the app to
+PostgreSQL (or MySQL) with no other changes.
+
+
+10. Anomaly Detection Rules
+
+The anomaly-detection engine flags suspicious behaviour using concrete
+rule-based thresholds, checked continuously against the access/login logs:
+  - Brute-force (per user): 3 or more failed logins for the same account within
+    15 minutes.
+  - Credential stuffing (per IP): 5 or more failed logins from one IP address
+    spread across 2 or more accounts within 15 minutes.
+  - Privilege probing: 3 or more "access denied" events from the same user
+    within 15 minutes.
+  - Lockout spike: 2 or more accounts locked in a short window.
+  - Malicious upload and audit-log tampering are also raised as alerts.
+Each alert is mapped to the relevant MITRE ATT&CK technique and shown on the
+Security Alerts screen for the admin.
+
+
+-------------------------------------------------------------------------------
+Notes on further improvement (optional, beyond the current scope)
+
+The points above are all implemented. If the project were taken further, a few
+things could still be strengthened:
+  - The web app currently uses one inline script, so the CSP allows
+    'unsafe-inline'. Moving the script to a separate file would let us drop
+    'unsafe-inline' and tighten XSS defence further.
+  - The rate limiter keeps its counters in memory (per process). For a
+    multi-worker or multi-server deployment, backing it with Redis would share
+    the limits across instances.
+  - The audit-chain anchor is a local append-only file. A remote write-once
+    store (or signing each checkpoint) would be even harder to tamper with.
+  - A refresh-token rotation model could be added on top of the 15-minute
+    access token for smoother long sessions.

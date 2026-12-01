@@ -1,0 +1,81 @@
+SecureAccess Pro — Quick Start (run it yourself)
+================================================
+
+You need Python 3.10+ installed.
+
+--------------------------------------------------------------------
+STEP 1 — install the dependencies
+--------------------------------------------------------------------
+Open a terminal inside this folder (the one containing this file) and run:
+
+    pip install -r backend/requirements.txt
+
+--------------------------------------------------------------------
+STEP 2 — start everything (one command)
+--------------------------------------------------------------------
+    python run.py
+
+This seeds the demo data on first run, starts the backend on
+https://127.0.0.1:5000, and opens a small launcher window with buttons for
+the User App and the Admin Security Dashboard.
+
+(Windows users can instead just double-click  START.bat )
+
+--------------------------------------------------------------------
+STEP 3 — open the web dashboard
+--------------------------------------------------------------------
+In your browser go to:
+
+    https://127.0.0.1:5000
+
+--------------------------------------------------------------------
+STEP 4 — log in (demo accounts)
+--------------------------------------------------------------------
+    Admin   ->  username: Abdul Rehman     password: AbdulRehman2711
+    User    ->  username: user             password: User@123
+    Viewer  ->  username: viewer           password: Viewer@123
+
+The login needs a 2FA code. Easiest way in this local demo:
+  1. Type the username + password.
+  2. Click "Send OTP" — because no email server is configured, the code is
+     shown/filled automatically (DEV MODE).
+  3. Click "Sign In".
+
+(If you prefer an authenticator app, each account also has a TOTP secret;
+the code accepts Google-Authenticator TOTP, the emailed OTP, or a backup code.)
+
+--------------------------------------------------------------------
+WHAT TO CHECK (the 10 security points)
+--------------------------------------------------------------------
+Log in as Admin to see everything:
+
+  - Security Alerts tab  -> anomaly detection + MITRE ATT&CK + audit
+                            integrity "VERIFIED" (hash chain + external anchor)
+  - Risk & Policy tab    -> live sessions with CVSS + "Revoke" (JWT revocation),
+                            device trust, UEBA behaviour baselines
+  - File Security tab     -> upload any file; an EICAR test file is auto-quarantined
+  - Users tab             -> block/unblock; admins can't be blocked
+  - Access Logs / Login History / Site Access -> full continuous monitoring
+
+  Point 1 (JWT in HttpOnly cookie): after login, open browser DevTools ->
+  Application -> Cookies. You'll see access_token_cookie is HttpOnly (JS can't
+  read it). Try  document.cookie  in the Console — the JWT is NOT there.
+
+  Point 3 (rate limiting): refresh/spam the login quickly -> HTTP 429.
+  Point 4 (lockout): 3 wrong passwords locks the account for 15 minutes.
+
+--------------------------------------------------------------------
+RUN THE AUTOMATED TESTS (optional)
+--------------------------------------------------------------------
+    cd backend
+    python -m pytest -q
+    (expect: 44 passed)
+
+--------------------------------------------------------------------
+NOTES
+--------------------------------------------------------------------
+- Runs on SQLite out of the box (no database server needed). For production,
+  set DATABASE_URL to a PostgreSQL URL — no code change required.
+- To serve over HTTPS in production, set JWT_COOKIE_SECURE=true.
+- Ready-made output screenshots are in the FINAL bundle under
+  screenshots/  (interface + security_points) if you want to compare.
